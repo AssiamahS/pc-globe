@@ -12,9 +12,6 @@ import {
 } from "three";
 import { type City, cities, latLngToVec3, popColor } from "@/data/cities";
 
-// Three.js's own example planet textures — public domain, CDN-hosted by
-// the official Three.js project. Swap for higher-res NASA Visible Earth
-// later if you want to ship it.
 const TEX = {
   day: "https://threejs.org/examples/textures/planets/earth_atmos_2048.jpg",
   normal: "https://threejs.org/examples/textures/planets/earth_normal_2048.jpg",
@@ -24,10 +21,24 @@ const TEX = {
 };
 
 const EARTH_RADIUS = 1;
-/** Markers sit slightly above the surface so they don't z-fight with the texture. */
 const MARKER_RADIUS = 1.012;
 
-function Earth({ children }: { children?: React.ReactNode }) {
+interface GlobeProps {
+  paused: boolean;
+  speed: number;
+  /** Sun azimuth in radians, 0 = noon over the prime meridian */
+  sunAngle: number;
+}
+
+function Earth({
+  paused,
+  speed,
+  children,
+}: {
+  paused: boolean;
+  speed: number;
+  children?: React.ReactNode;
+}) {
   const earthRef = useRef<Mesh>(null!);
   const cloudsRef = useRef<Mesh>(null!);
   const groupRef = useRef<Group>(null!);
@@ -39,27 +50,31 @@ function Earth({ children }: { children?: React.ReactNode }) {
     TEX.clouds,
   ]);
 
-  // Slow auto-rotation. We rotate the WHOLE group so the city markers stay
-  // pinned to the surface as the Earth turns.
+  // Rotate the entire group (Earth + markers) so cities stay pinned to the
+  // surface. Pause completely when `paused`. Speed multiplier scales the
+  // base rate of 0.06 rad/s.
   useFrame((_, dt) => {
-    groupRef.current.rotation.y += dt * 0.06;
-    cloudsRef.current.rotation.y += dt * 0.025; // clouds drift slightly
+    if (!paused) {
+      groupRef.current.rotation.y += dt * 0.06 * speed;
+      cloudsRef.current.rotation.y += dt * 0.025 * speed;
+    }
   });
 
   return (
     <group ref={groupRef}>
-      {/* Earth surface */}
       <mesh ref={earthRef}>
         <sphereGeometry args={[EARTH_RADIUS, 96, 96]} />
         <meshPhongMaterial
           map={day}
           normalMap={normal}
           specularMap={specular}
-          shininess={6}
+          shininess={8}
+          // Subtle blue rim where the sun isn't hitting — fakes atmosphere scatter
+          emissive="#0a1530"
+          emissiveIntensity={0.35}
         />
       </mesh>
 
-      {/* Cloud layer (slightly larger sphere, transparent) */}
       <mesh ref={cloudsRef}>
         <sphereGeometry args={[EARTH_RADIUS + 0.005, 96, 96]} />
         <meshPhongMaterial map={clouds} transparent opacity={0.4} />
@@ -70,11 +85,6 @@ function Earth({ children }: { children?: React.ReactNode }) {
   );
 }
 
-/**
- * Cheap-and-good atmosphere effect: a back-side sphere with a Fresnel
- * shader that brightens at the edges. NOT inside the rotating group, so
- * the rim glow stays put.
- */
 function Atmosphere() {
   return (
     <mesh scale={1.18}>
@@ -103,11 +113,6 @@ function Atmosphere() {
   );
 }
 
-/**
- * One city marker — a small sphere on the Earth's surface, color-coded by
- * population, with hover state. The hover handler bubbles up via props
- * so the parent can render a single shared HTML tooltip.
- */
 function CityMarker({
   city,
   onHover,
@@ -123,7 +128,6 @@ function CityMarker({
     [city],
   );
   const color = useMemo(() => popColor(city.pop), [city.pop]);
-  // Marker size scales with √population so visually it tracks
   const baseSize = 0.008 + Math.sqrt(city.pop) * 0.004;
 
   return (
@@ -142,6 +146,8 @@ function CityMarker({
       }}
     >
       <sphereGeometry args={[hovered ? baseSize * 1.6 : baseSize, 16, 16]} />
+      {/* meshBasicMaterial + toneMapped:false makes the marker self-illuminate
+          so it stays bright on the night side — looks like city lights. */}
       <meshBasicMaterial color={color} toneMapped={false} />
     </mesh>
   );
@@ -168,11 +174,6 @@ function CityMarkers({
   );
 }
 
-/**
- * The HTML tooltip lives outside the rotating Earth group so it doesn't
- * spin with the planet. We position it at the world-space position of
- * the currently hovered city, projected to screen coords by drei's <Html>.
- */
 function CityTooltip({ city }: { city: City | null }) {
   if (!city) return null;
   const position = latLngToVec3(city.lat, city.lng, MARKER_RADIUS + 0.02);
@@ -215,7 +216,25 @@ function CityTooltip({ city }: { city: City | null }) {
   );
 }
 
-export default function Globe() {
+/**
+ * Sun light. Position is computed from `sunAngle` — at angle 0, the sun is
+ * directly over the +Z direction (camera-facing). Slide it around to change
+ * which hemisphere is illuminated.
+ */
+function SunLight({ angle }: { angle: number }) {
+  const distance = 8;
+  const x = Math.cos(angle) * distance;
+  const z = Math.sin(angle) * distance;
+  return (
+    <directionalLight
+      position={[x, 2.5, z]}
+      intensity={2.4}
+      color="#fff8e7"
+    />
+  );
+}
+
+export default function Globe({ paused, speed, sunAngle }: GlobeProps) {
   const [hovered, setHovered] = useState<City | null>(null);
 
   return (
@@ -226,11 +245,12 @@ export default function Globe() {
     >
       <color attach="background" args={["#000010"]} />
 
-      <ambientLight intensity={0.18} />
-      <directionalLight position={[5, 3, 5]} intensity={1.6} />
+      {/* Very low ambient so the dark side is genuinely dark */}
+      <ambientLight intensity={0.04} />
+      <SunLight angle={sunAngle} />
 
       <Suspense fallback={null}>
-        <Earth>
+        <Earth paused={paused} speed={speed}>
           <CityMarkers onHover={setHovered} onLeave={() => setHovered(null)} />
         </Earth>
       </Suspense>
