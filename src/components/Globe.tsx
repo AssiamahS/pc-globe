@@ -1,16 +1,17 @@
 "use client";
 
 import { Html, OrbitControls, Stars } from "@react-three/drei";
-import { Canvas, useFrame, useLoader } from "@react-three/fiber";
-import { Suspense, useMemo, useRef, useState } from "react";
+import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   AdditiveBlending,
   BackSide,
   type Group,
   type Mesh,
   TextureLoader,
+  Vector3,
 } from "three";
-import { type City, cities, latLngToVec3, popColor } from "@/data/cities";
+import { type City, latLngToVec3, popColor } from "@/data/cities";
 
 const TEX = {
   day: "https://threejs.org/examples/textures/planets/earth_atmos_2048.jpg",
@@ -24,12 +25,18 @@ const EARTH_RADIUS = 1;
 const MARKER_RADIUS = 1.012;
 
 interface GlobeProps {
+  /** Filtered city list to render as markers + tooltip targets */
+  cities: City[];
   paused: boolean;
   speed: number;
   /** Sun azimuth in radians, 0 = noon over the prime meridian */
   sunAngle: number;
   /** Ambient light intensity 0..1. 0 = realistic dark side, 1 = fully lit. */
   brightness: number;
+  /** When set, the camera smoothly flies to put this city in front */
+  flyTo: City | null;
+  /** Cleared by parent after animation finishes */
+  onFlyComplete: () => void;
 }
 
 function Earth({
@@ -159,9 +166,11 @@ function CityMarker({
 }
 
 function CityMarkers({
+  cities,
   onHover,
   onLeave,
 }: {
+  cities: City[];
   onHover: (c: City) => void;
   onLeave: () => void;
 }) {
@@ -177,6 +186,45 @@ function CityMarkers({
       ))}
     </>
   );
+}
+
+/**
+ * Smoothly flies the camera so that `target` ends up centered in front
+ * of the user. Uses a simple lerp on each frame; close enough to the
+ * destination → call onComplete and stop animating.
+ */
+function CameraFlyer({
+  target,
+  onComplete,
+}: {
+  target: City | null;
+  onComplete: () => void;
+}) {
+  const { camera } = useThree();
+  const goal = useRef<Vector3 | null>(null);
+  const animating = useRef(false);
+
+  useEffect(() => {
+    if (!target) return;
+    // Position the camera ~2.4 units out in the direction of the city,
+    // so it ends up centered.
+    const [x, y, z] = latLngToVec3(target.lat, target.lng, 2.4);
+    goal.current = new Vector3(x, y, z);
+    animating.current = true;
+  }, [target]);
+
+  useFrame(() => {
+    if (!animating.current || !goal.current) return;
+    camera.position.lerp(goal.current, 0.08);
+    camera.lookAt(0, 0, 0);
+    if (camera.position.distanceTo(goal.current) < 0.02) {
+      animating.current = false;
+      goal.current = null;
+      onComplete();
+    }
+  });
+
+  return null;
 }
 
 function CityTooltip({ city }: { city: City | null }) {
@@ -246,10 +294,13 @@ function SunLight({
 }
 
 export default function Globe({
+  cities,
   paused,
   speed,
   sunAngle,
   brightness,
+  flyTo,
+  onFlyComplete,
 }: GlobeProps) {
   const [hovered, setHovered] = useState<City | null>(null);
 
@@ -277,13 +328,19 @@ export default function Globe({
           speed={speed}
           earthEmissiveI={earthEmissiveI}
         >
-          <CityMarkers onHover={setHovered} onLeave={() => setHovered(null)} />
+          <CityMarkers
+            cities={cities}
+            onHover={setHovered}
+            onLeave={() => setHovered(null)}
+          />
         </Earth>
       </Suspense>
 
       <Atmosphere />
 
       <CityTooltip city={hovered} />
+
+      <CameraFlyer target={flyTo} onComplete={onFlyComplete} />
 
       <Stars
         radius={60}

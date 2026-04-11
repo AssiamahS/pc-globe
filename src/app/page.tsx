@@ -2,79 +2,151 @@
 
 import { useMemo, useState } from "react";
 import Globe from "@/components/Globe";
-import { cities } from "@/data/cities";
+import {
+  type City,
+  type Continent,
+  cities as allCities,
+  popColor,
+  SOURCE_ATTRIBUTION,
+} from "@/data/cities";
+
+const CONTINENTS: ("All" | Continent)[] = [
+  "All",
+  "Asia",
+  "Europe",
+  "Africa",
+  "N. America",
+  "S. America",
+  "Oceania",
+];
 
 export default function HomePage() {
   const [paused, setPaused] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [sunAngle, setSunAngle] = useState(Math.PI * 0.25);
   const [brightness, setBrightness] = useState(0);
+  const [filter, setFilter] = useState<"All" | Continent>("All");
+  const [flyTo, setFlyTo] = useState<City | null>(null);
 
-  // Live stats derived from the cities dataset
+  // Filtered list — drives both the markers and the ranked list
+  const visible = useMemo(
+    () =>
+      filter === "All"
+        ? allCities
+        : allCities.filter((c) => c.continent === filter),
+    [filter],
+  );
+
+  // Stats derived from the filtered set
   const stats = useMemo(() => {
-    const totalPop = cities.reduce((sum, c) => sum + c.pop, 0);
-    const sorted = [...cities].sort((a, b) => b.pop - a.pop);
-    const biggest = sorted[0];
-    const smallest = sorted[sorted.length - 1];
-    const continents = new Set(
-      cities.map((c) => continentFor(c.country)),
-    ).size;
+    const totalPop = visible.reduce((sum, c) => sum + c.pop, 0);
+    const sorted = [...visible].sort((a, b) => b.pop - a.pop);
     return {
-      count: cities.length,
+      count: visible.length,
       totalPop,
-      avg: totalPop / cities.length,
-      biggest,
-      smallest,
-      continents,
+      avg: visible.length > 0 ? totalPop / visible.length : 0,
+      biggest: sorted[0],
+      ranked: sorted.slice(0, 10),
     };
-  }, []);
+  }, [visible]);
 
   return (
-    <main className="fixed inset-0 bg-[#000010]">
+    <main className="fixed inset-0 bg-[#000010] text-white">
       <Globe
+        cities={visible}
         paused={paused}
         speed={speed}
         sunAngle={sunAngle}
         brightness={brightness}
+        flyTo={flyTo}
+        onFlyComplete={() => setFlyTo(null)}
       />
 
-      {/* Top-left: title + stats */}
-      <div className="absolute top-0 left-0 p-6 pointer-events-none">
-        <h1 className="text-2xl font-semibold tracking-tight text-white">
-          pc-globe
-        </h1>
-        <p className="mt-1 text-xs text-white/50">
-          Top {stats.count} metro areas · drag · scroll to zoom · hover a city
-        </p>
-
-        {/* Stats card */}
-        <div className="mt-4 inline-block rounded-xl border border-white/10 bg-black/50 p-3 backdrop-blur-md pointer-events-auto">
-          <div className="text-[10px] uppercase tracking-wider text-white/50 mb-2">
-            Stats
+      {/* ─────────── Top header bar ─────────── */}
+      <header className="pointer-events-none absolute top-0 left-0 right-0 px-6 pt-5 pb-3">
+        <div className="flex items-baseline justify-between">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight">
+              pc-globe
+            </h1>
+            <p className="mt-0.5 text-[11px] text-white/45">
+              Top metro areas worldwide · interactive 3D
+            </p>
           </div>
-          <StatRow label="Cities tracked" value={stats.count.toString()} />
-          <StatRow
-            label="Total population"
-            value={`${stats.totalPop.toFixed(0)}M`}
-          />
-          <StatRow
-            label="Average metro"
-            value={`${stats.avg.toFixed(1)}M`}
-          />
-          <StatRow
-            label="Biggest"
-            value={`${stats.biggest.name} (${stats.biggest.pop.toFixed(1)}M)`}
-          />
-          <StatRow
-            label="Continents"
-            value={stats.continents.toString()}
-          />
-        </div>
-      </div>
 
-      {/* Top-right: controls */}
-      <div className="absolute top-6 right-6 pointer-events-auto">
-        <div className="rounded-xl border border-white/10 bg-black/50 p-3 backdrop-blur-md">
+          {/* Top stats strip — LocalInsights style */}
+          <div className="hidden md:flex items-center gap-6 pointer-events-auto">
+            <Stat label="Cities" value={stats.count.toString()} />
+            <Stat label="Population" value={`${stats.totalPop.toFixed(0)}M`} />
+            <Stat label="Avg metro" value={`${stats.avg.toFixed(1)}M`} />
+            {stats.biggest && (
+              <Stat label="Biggest" value={stats.biggest.name} />
+            )}
+          </div>
+        </div>
+
+        {/* Filter pills */}
+        <div className="mt-3 pointer-events-auto inline-flex flex-wrap gap-1.5">
+          {CONTINENTS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => setFilter(c)}
+              className={`rounded-full border px-3 py-1 text-[11px] transition-colors ${
+                filter === c
+                  ? "border-cyan-400/70 bg-cyan-400/15 text-cyan-200"
+                  : "border-white/10 bg-white/5 text-white/60 hover:bg-white/10"
+              }`}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      {/* ─────────── Right side: ranked list ─────────── */}
+      <aside className="absolute top-24 right-6 w-72 pointer-events-auto">
+        <div className="rounded-xl border border-white/10 bg-black/55 backdrop-blur-md">
+          <div className="flex items-baseline justify-between border-b border-white/10 px-4 py-3">
+            <span className="text-[10px] uppercase tracking-wider text-white/50">
+              Ranked by population
+            </span>
+            <span className="text-[10px] text-white/40">{filter}</span>
+          </div>
+          <ol className="divide-y divide-white/5">
+            {stats.ranked.map((c, i) => (
+              <li key={`${c.name}-${c.country}`}>
+                <button
+                  type="button"
+                  onClick={() => setFlyTo(c)}
+                  className="group flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/5 transition-colors"
+                >
+                  <span className="w-5 text-[11px] tabular-nums text-white/40">
+                    {i + 1}
+                  </span>
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{
+                      background: popColor(c.pop),
+                      boxShadow: `0 0 6px ${popColor(c.pop)}80`,
+                    }}
+                  />
+                  <span className="flex-1 truncate text-[12px] font-medium">
+                    {c.name}
+                  </span>
+                  <span className="text-[11px] tabular-nums text-white/55">
+                    {c.pop.toFixed(1)}M
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </aside>
+
+      {/* ─────────── Bottom-left controls ─────────── */}
+      <div className="absolute bottom-6 left-6 pointer-events-auto">
+        <div className="rounded-xl border border-white/10 bg-black/55 p-3 backdrop-blur-md">
           <div className="text-[10px] uppercase tracking-wider text-white/50 mb-2">
             Controls
           </div>
@@ -83,89 +155,67 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => setPaused((p) => !p)}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white hover:bg-white/15 transition-colors"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/5 hover:bg-white/15 transition-colors"
               aria-label={paused ? "Play" : "Pause"}
             >
               {paused ? "▶" : "⏸"}
             </button>
-            <span className="text-[11px] text-white/60 w-12">
+            <span className="text-[11px] text-white/55 w-10">
               {paused ? "paused" : `${speed.toFixed(1)}×`}
             </span>
           </div>
 
-          <div className="mt-3">
+          <Slider
+            id="speed-slider"
+            label="Rotation speed"
+            min={0}
+            max={3}
+            step={0.1}
+            value={speed}
+            onChange={setSpeed}
+            accent="accent-cyan-400"
+          />
+          <Slider
+            id="sun-slider"
+            label="Sun position"
+            min={0}
+            max={Math.PI * 2}
+            step={0.05}
+            value={sunAngle}
+            onChange={setSunAngle}
+            accent="accent-amber-300"
+          />
+          <div className="mt-2 flex items-center justify-between">
             <label
-              htmlFor="speed-slider"
-              className="block text-[10px] uppercase tracking-wider text-white/50 mb-1"
+              htmlFor="brightness-slider"
+              className="block text-[10px] uppercase tracking-wider text-white/50"
             >
-              Rotation speed
+              Brightness
             </label>
-            <input
-              id="speed-slider"
-              type="range"
-              min={0}
-              max={3}
-              step={0.1}
-              value={speed}
-              onChange={(e) => setSpeed(Number.parseFloat(e.target.value))}
-              className="w-40 accent-cyan-400"
-            />
-          </div>
-
-          <div className="mt-3">
-            <label
-              htmlFor="sun-slider"
-              className="block text-[10px] uppercase tracking-wider text-white/50 mb-1"
+            <button
+              type="button"
+              onClick={() => setBrightness(brightness > 0.05 ? 0 : 1)}
+              className="text-[10px] uppercase tracking-wider text-white/40 hover:text-white/80 transition-colors"
             >
-              Sun position
-            </label>
-            <input
-              id="sun-slider"
-              type="range"
-              min={0}
-              max={Math.PI * 2}
-              step={0.05}
-              value={sunAngle}
-              onChange={(e) => setSunAngle(Number.parseFloat(e.target.value))}
-              className="w-40 accent-amber-300"
-            />
+              {brightness > 0.05 ? "→ realistic" : "→ studio"}
+            </button>
           </div>
-
-          <div className="mt-3">
-            <div className="flex items-center justify-between mb-1">
-              <label
-                htmlFor="brightness-slider"
-                className="block text-[10px] uppercase tracking-wider text-white/50"
-              >
-                Brightness
-              </label>
-              <button
-                type="button"
-                onClick={() => setBrightness(brightness > 0.05 ? 0 : 1)}
-                className="text-[10px] uppercase tracking-wider text-white/40 hover:text-white/80 transition-colors"
-              >
-                {brightness > 0.05 ? "→ realistic" : "→ studio"}
-              </button>
-            </div>
-            <input
-              id="brightness-slider"
-              type="range"
-              min={0}
-              max={1}
-              step={0.02}
-              value={brightness}
-              onChange={(e) =>
-                setBrightness(Number.parseFloat(e.target.value))
-              }
-              className="w-40 accent-yellow-200"
-            />
-          </div>
+          <input
+            id="brightness-slider"
+            type="range"
+            min={0}
+            max={1}
+            step={0.02}
+            value={brightness}
+            onChange={(e) => setBrightness(Number.parseFloat(e.target.value))}
+            className="w-44 accent-yellow-200 mt-1"
+          />
         </div>
       </div>
 
-      {/* Bottom legend */}
-      <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2">
-        <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/50 px-4 py-2 backdrop-blur-md">
+      {/* ─────────── Bottom-center legend + source ─────────── */}
+      <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2">
+        <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/55 px-4 py-2 backdrop-blur-md">
           <span className="text-[10px] uppercase tracking-wider text-white/60">
             Population (M)
           </span>
@@ -178,16 +228,62 @@ export default function HomePage() {
             <Swatch color="#ef4444" label="30+" />
           </div>
         </div>
+        <p className="text-[10px] text-white/30">
+          Source: {SOURCE_ATTRIBUTION}
+        </p>
       </div>
     </main>
   );
 }
 
-function StatRow({ label, value }: { label: string; value: string }) {
+function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 text-xs">
-      <span className="text-white/50">{label}</span>
-      <span className="text-white font-medium">{value}</span>
+    <div className="flex flex-col items-end">
+      <span className="text-[9px] uppercase tracking-wider text-white/45">
+        {label}
+      </span>
+      <span className="text-lg font-semibold tabular-nums">{value}</span>
+    </div>
+  );
+}
+
+function Slider({
+  id,
+  label,
+  min,
+  max,
+  step,
+  value,
+  onChange,
+  accent,
+}: {
+  id: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  onChange: (v: number) => void;
+  accent: string;
+}) {
+  return (
+    <div className="mt-2">
+      <label
+        htmlFor={id}
+        className="block text-[10px] uppercase tracking-wider text-white/50 mb-1"
+      >
+        {label}
+      </label>
+      <input
+        id={id}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number.parseFloat(e.target.value))}
+        className={`w-44 ${accent}`}
+      />
     </div>
   );
 }
@@ -202,34 +298,4 @@ function Swatch({ color, label }: { color: string; label: string }) {
       <span className="text-[10px] text-white/70">{label}</span>
     </div>
   );
-}
-
-/**
- * Crude country → continent map. Good enough for the stats panel; not
- * a substitute for a real geo library.
- */
-function continentFor(country: string): string {
-  const asia = new Set([
-    "Japan", "China", "India", "Bangladesh", "Indonesia", "Pakistan",
-    "Vietnam", "Philippines", "Iran", "Iraq", "South Korea", "Thailand",
-    "Saudi Arabia", "UAE", "Singapore", "Turkey",
-  ]);
-  const africa = new Set([
-    "Egypt", "Nigeria", "DR Congo", "Kenya", "Ethiopia", "South Africa",
-  ]);
-  const europe = new Set([
-    "Russia", "Germany", "UK", "France", "Italy", "Spain", "Netherlands",
-  ]);
-  const namerica = new Set(["USA", "Canada", "Mexico"]);
-  const samerica = new Set([
-    "Brazil", "Argentina", "Colombia", "Peru", "Chile",
-  ]);
-  const oceania = new Set(["Australia", "New Zealand"]);
-  if (asia.has(country)) return "Asia";
-  if (africa.has(country)) return "Africa";
-  if (europe.has(country)) return "Europe";
-  if (namerica.has(country)) return "N. America";
-  if (samerica.has(country)) return "S. America";
-  if (oceania.has(country)) return "Oceania";
-  return "Other";
 }
