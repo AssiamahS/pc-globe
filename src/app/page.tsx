@@ -8,6 +8,7 @@ export default function HomePage() {
   const [paused, setPaused] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [sunAngle, setSunAngle] = useState(Math.PI * 0.25);
+  const [brightness, setBrightness] = useState(0);
 
   // Live stats derived from the cities dataset
   const stats = useMemo(() => {
@@ -30,7 +31,12 @@ export default function HomePage() {
 
   return (
     <main className="fixed inset-0 bg-[#000010]">
-      <Globe paused={paused} speed={speed} sunAngle={sunAngle} />
+      <Globe
+        paused={paused}
+        speed={speed}
+        sunAngle={sunAngle}
+        brightness={brightness}
+      />
 
       {/* Top-left: title + stats */}
       <div className="absolute top-0 left-0 p-6 pointer-events-none">
@@ -122,6 +128,36 @@ export default function HomePage() {
               value={sunAngle}
               onChange={(e) => setSunAngle(Number.parseFloat(e.target.value))}
               className="w-40 accent-amber-300"
+            />
+          </div>
+
+          <div className="mt-3">
+            <div className="flex items-center justify-between mb-1">
+              <label
+                htmlFor="brightness-slider"
+                className="block text-[10px] uppercase tracking-wider text-white/50"
+              >
+                Brightness
+              </label>
+              <button
+                type="button"
+                onClick={() => setBrightness(brightness > 0.05 ? 0 : 1)}
+                className="text-[10px] uppercase tracking-wider text-white/40 hover:text-white/80 transition-colors"
+              >
+                {brightness > 0.05 ? "→ realistic" : "→ studio"}
+              </button>
+            </div>
+            <input
+              id="brightness-slider"
+              type="range"
+              min={0}
+              max={1}
+              step={0.02}
+              value={brightness}
+              onChange={(e) =>
+                setBrightness(Number.parseFloat(e.target.value))
+              }
+              className="w-40 accent-yellow-200"
             />
           </div>
         </div>

@@ -28,15 +28,19 @@ interface GlobeProps {
   speed: number;
   /** Sun azimuth in radians, 0 = noon over the prime meridian */
   sunAngle: number;
+  /** Ambient light intensity 0..1. 0 = realistic dark side, 1 = fully lit. */
+  brightness: number;
 }
 
 function Earth({
   paused,
   speed,
+  earthEmissiveI,
   children,
 }: {
   paused: boolean;
   speed: number;
+  earthEmissiveI: number;
   children?: React.ReactNode;
 }) {
   const earthRef = useRef<Mesh>(null!);
@@ -69,9 +73,10 @@ function Earth({
           normalMap={normal}
           specularMap={specular}
           shininess={8}
-          // Subtle blue rim where the sun isn't hitting — fakes atmosphere scatter
+          // Subtle blue rim where the sun isn't hitting — fakes atmosphere scatter.
+          // Fades out as the user drags the brightness slider toward "studio" mode.
           emissive="#0a1530"
-          emissiveIntensity={0.35}
+          emissiveIntensity={earthEmissiveI}
         />
       </mesh>
 
@@ -221,21 +226,39 @@ function CityTooltip({ city }: { city: City | null }) {
  * directly over the +Z direction (camera-facing). Slide it around to change
  * which hemisphere is illuminated.
  */
-function SunLight({ angle }: { angle: number }) {
+function SunLight({
+  angle,
+  intensity,
+}: {
+  angle: number;
+  intensity: number;
+}) {
   const distance = 8;
   const x = Math.cos(angle) * distance;
   const z = Math.sin(angle) * distance;
   return (
     <directionalLight
       position={[x, 2.5, z]}
-      intensity={2.4}
+      intensity={intensity}
       color="#fff8e7"
     />
   );
 }
 
-export default function Globe({ paused, speed, sunAngle }: GlobeProps) {
+export default function Globe({
+  paused,
+  speed,
+  sunAngle,
+  brightness,
+}: GlobeProps) {
   const [hovered, setHovered] = useState<City | null>(null);
+
+  // Map brightness 0..1 to:
+  //   0.0 = realistic (ambient 0.04, sun 2.4, blue night haze)
+  //   1.0 = fully lit (ambient 1.2, sun 0.8, no night haze)
+  const ambientI = 0.04 + brightness * 1.2;
+  const sunI = 2.4 - brightness * 1.6;
+  const earthEmissiveI = 0.35 * (1 - brightness);
 
   return (
     <Canvas
@@ -245,12 +268,15 @@ export default function Globe({ paused, speed, sunAngle }: GlobeProps) {
     >
       <color attach="background" args={["#000010"]} />
 
-      {/* Very low ambient so the dark side is genuinely dark */}
-      <ambientLight intensity={0.04} />
-      <SunLight angle={sunAngle} />
+      <ambientLight intensity={ambientI} />
+      <SunLight angle={sunAngle} intensity={sunI} />
 
       <Suspense fallback={null}>
-        <Earth paused={paused} speed={speed}>
+        <Earth
+          paused={paused}
+          speed={speed}
+          earthEmissiveI={earthEmissiveI}
+        >
           <CityMarkers onHover={setHovered} onLeave={() => setHovered(null)} />
         </Earth>
       </Suspense>
