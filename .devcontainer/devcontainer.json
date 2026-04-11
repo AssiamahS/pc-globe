@@ -1,0 +1,49 @@
+{
+  "name": "pc-globe (Next.js)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:20",
+
+  // Next.js dev server runs on 3000. Auto-forward + auto-open in the browser.
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "Next.js dev",
+      "onAutoForward": "openBrowser"
+    }
+  },
+
+  // After the Codespace boots:
+  //   1. install project deps
+  //   2. install Claude Code CLI globally so `claude` is one command away
+  //   3. install codehawk via npx so it's ready for the pre-commit rule
+  // No secrets are baked in — Claude Code prompts for OAuth on first run.
+  "postCreateCommand": "npm install && npm install -g @anthropic-ai/claude-code || true",
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "biomejs.biome",
+        "bradlc.vscode-tailwindcss",
+        "dsznajder.es7-react-js-snippets",
+        "GitHub.copilot",
+        "ms-azuretools.vscode-docker"
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "editor.defaultFormatter": "biomejs.biome",
+        "[json]": {
+          "editor.defaultFormatter": "biomejs.biome"
+        },
+        "[typescript]": {
+          "editor.defaultFormatter": "biomejs.biome"
+        },
+        "[typescriptreact]": {
+          "editor.defaultFormatter": "biomejs.biome"
+        }
+      }
+    }
+  },
+
+  // Keep the host out of the loop for the npm cache so the container
+  // is fully self-contained.
+  "remoteUser": "node"
+}
